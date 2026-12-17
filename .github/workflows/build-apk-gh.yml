@@ -60,7 +60,10 @@ jobs:
       DEPOT_TOOLS_METRICS: "0"
       PLATFORM: ${{ inputs.platform || 'android-arm' }}
       CONFIG: ${{ inputs.config || 'devel' }}
-      TARGET: ${{ inputs.target || 'cobalt_apk' }}
+      BUILD_TARGET: ${{ inputs.target || 'cobalt_apk' }}
+      CIPD_CACHE_DIR: ${{ github.workspace }}/.cipd-cache
+      SCCACHE_DIR: ${{ github.workspace }}/.sccache
+      SCCACHE_CACHE_SIZE: "8G"
     steps:
       - name: Free disk space
         shell: bash
@@ -78,6 +81,29 @@ jobs:
           path: cobalt/src
           fetch-depth: 1
           filter: blob:none
+
+      # CIPD package cache: makes repeat `gclient sync` runs avoid
+      # re-downloading clang/SDK/NDK/etc. package payloads.
+      - name: Restore CIPD cache
+        uses: actions/cache@v4
+        with:
+          path: .cipd-cache
+          key: cipd-${{ hashFiles('cobalt/src/DEPS') }}-${{ github.run_id }}
+          restore-keys: |
+            cipd-${{ hashFiles('cobalt/src/DEPS') }}-
+            cipd-
+
+      # sccache local disk cache: content-addressed compile cache.
+      # Survives failed builds (post-job save), so reruns only
+      # recompile what changed. Bounded by SCCACHE_CACHE_SIZE.
+      - name: Restore sccache cache
+        uses: actions/cache@v4
+        with:
+          path: .sccache
+          key: sccache-${{ hashFiles('cobalt/src/DEPS', 'cobalt/src/cobalt/build/gn.py') }}-${{ github.run_id }}
+          restore-keys: |
+            sccache-${{ hashFiles('cobalt/src/DEPS', 'cobalt/src/cobalt/build/gn.py') }}-
+            sccache-
 
       - name: Clone depot_tools
         shell: bash
@@ -153,14 +179,14 @@ jobs:
         run: |
           set -x
           sudo apt-get update
-          sudo apt-get install -y gperf bison flex
+          sudo apt-get install -y gperf bison flex sccache
 
       - name: GN gen
         shell: bash
         working-directory: cobalt/src
         run: |
           set -x
-          cobalt/build/gn.py -p "${PLATFORM}" -C "${CONFIG}" --no-rbe
+          cobalt/build/gn.py -p "${PLATFORM}" -C "${CONFIG}" --no-rbe --use-sccache
 
       - name: List APK ninja targets (diagnostics)
         shell: bash
@@ -175,7 +201,7 @@ jobs:
         working-directory: cobalt/src
         run: |
           set -x
-          time autoninja -C "out/${PLATFORM}_${CONFIG}" "${TARGET}"
+          time autoninja -C "out/${PLATFORM}_${CONFIG}" "${BUILD_TARGET}"
           find "out/${PLATFORM}_${CONFIG}" -maxdepth 3 -name "*.apk" -print
 
       - name: Upload APK artifact
