@@ -143,7 +143,7 @@ jobs:
           # published TizenTubeCobalt APKs), so CI builds install as
           # in-place updates. Drop it in both plausible locations.
           mkdir -p "${GITHUB_WORKSPACE}/.android" "${HOME}/.android"
-          base64 -d ci/debug.keystore.b64 \
+          base64 -d "${GITHUB_WORKSPACE}/cobalt/src/ci/debug.keystore.b64" \
             > "${GITHUB_WORKSPACE}/.android/debug.keystore"
           cp "${GITHUB_WORKSPACE}/.android/debug.keystore" \
              "${HOME}/.android/debug.keystore"
