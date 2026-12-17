@@ -148,6 +148,13 @@ jobs:
           cp "${GITHUB_WORKSPACE}/.android/debug.keystore" \
              "${HOME}/.android/debug.keystore"
 
+      - name: Install host build tools
+        shell: bash
+        run: |
+          set -x
+          sudo apt-get update
+          sudo apt-get install -y gperf bison flex
+
       - name: GN gen
         shell: bash
         working-directory: cobalt/src
