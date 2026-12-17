@@ -37,9 +37,9 @@ on:
         default: "devel"
         type: string
       target:
-        description: "Ninja target to build (no leading //)"
+        description: "Ninja target to build (short name, GN outputs short ninja targets)"
         required: false
-        default: "cobalt/android:cobalt_apk"
+        default: "cobalt_apk"
         type: string
   push:
     branches:
@@ -60,7 +60,7 @@ jobs:
       DEPOT_TOOLS_METRICS: "0"
       PLATFORM: ${{ inputs.platform || 'chromium_android-arm' }}
       CONFIG: ${{ inputs.config || 'devel' }}
-      TARGET: ${{ inputs.target || 'cobalt/android:cobalt_apk' }}
+      TARGET: ${{ inputs.target || 'cobalt_apk' }}
     steps:
       - name: Free disk space
         shell: bash
@@ -154,6 +154,14 @@ jobs:
         run: |
           set -x
           cobalt/build/gn.py -p "${PLATFORM}" -C "${CONFIG}" --no-rbe
+
+      - name: List APK ninja targets (diagnostics)
+        shell: bash
+        working-directory: cobalt/src
+        continue-on-error: true
+        run: |
+          ninja -C "out/${PLATFORM}_${CONFIG}" -t targets all 2>/dev/null \
+            | grep -iE "cobalt_apk|chrobalt" | head -20 || true
 
       - name: Build APK
         shell: bash
