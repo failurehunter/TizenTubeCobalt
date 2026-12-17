@@ -27,9 +27,9 @@ on:
         default: "ubuntu-latest"
         type: string
       platform:
-        description: "Cobalt build platform"
+        description: "Cobalt build platform (android-arm has is_cobalt=true and generates cobalt_apk)"
         required: false
-        default: "chromium_android-arm"
+        default: "android-arm"
         type: string
       config:
         description: "Build config (devel/qa/gold)"
@@ -58,7 +58,7 @@ jobs:
       DEPOT_TOOLS_REPORT_BUILD: "0"
       DEPOT_TOOLS_COLLECT_METRICS: "0"
       DEPOT_TOOLS_METRICS: "0"
-      PLATFORM: ${{ inputs.platform || 'chromium_android-arm' }}
+      PLATFORM: ${{ inputs.platform || 'android-arm' }}
       CONFIG: ${{ inputs.config || 'devel' }}
       TARGET: ${{ inputs.target || 'cobalt_apk' }}
     steps:
@@ -161,7 +161,7 @@ jobs:
         continue-on-error: true
         run: |
           ninja -C "out/${PLATFORM}_${CONFIG}" -t targets all 2>/dev/null \
-            | grep -iE "cobalt_apk|chrobalt" | head -20 || true
+            | grep -iE "cobalt_apk|chrobalt|\.apk" | head -20 || true
 
       - name: Build APK
         shell: bash
