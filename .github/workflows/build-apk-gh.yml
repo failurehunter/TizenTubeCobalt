@@ -37,9 +37,9 @@ on:
         default: "devel"
         type: string
       target:
-        description: "GN target to build"
+        description: "Ninja target to build (no leading //)"
         required: false
-        default: "//cobalt/android:cobalt_apk"
+        default: "cobalt/android:cobalt_apk"
         type: string
   push:
     branches:
@@ -60,7 +60,7 @@ jobs:
       DEPOT_TOOLS_METRICS: "0"
       PLATFORM: ${{ inputs.platform || 'chromium_android-arm' }}
       CONFIG: ${{ inputs.config || 'devel' }}
-      TARGET: ${{ inputs.target || '//cobalt/android:cobalt_apk' }}
+      TARGET: ${{ inputs.target || 'cobalt/android:cobalt_apk' }}
     steps:
       - name: Free disk space
         shell: bash
