@@ -88,6 +88,12 @@ def write_build_args(build_args_path, platform_args_path, build_type, use_rbe,
     if use_rbe:
       f.write(f'use_remoteexec = true {gen_comment}\n')
       f.write(f'use_siso = true {gen_comment}\n')
+    else:
+      # autoninja defaults to siso when .sisoenv exists (created by
+      # gclient runhooks), even with --no-rbe. Force plain ninja for
+      # local/offline builds: siso's silent startup scan and signal
+      # handling make hosted-runner builds appear frozen in logs.
+      f.write(f'use_siso = false {gen_comment}\n')
     if use_sccache:
       f.write(f'cc_wrapper = "sccache" {gen_comment}\n')
     f.write(f'build_type = "{build_type}" {gen_comment}\n')

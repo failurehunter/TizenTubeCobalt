@@ -199,13 +199,27 @@ jobs:
           free -h || true
           df -h . || true
           # Time-boxed compile: whatever finishes stays in out/ and
-          # is handed to part2 via artifact. timeout(1) exit 124 on
-          # expiry is expected, hence `|| true` at the pipeline level
-          # via `; test -d out` guard below.
-          timeout ${{ inputs.part1_compile_minutes || '240' }}m \
+          # is handed to part2 via artifact. -k escalates TERM to KILL
+          # after 60s (ninja/siso wrappers may ignore TERM); the
+          # heartbeat loop keeps the log provably alive vs UI lag.
+          ( while sleep 60; do echo "heartbeat $(date -u +%H:%M:%SZ)"; done ) &
+          HEARTBEAT_PID=$!
+          timeout -k 60s -s TERM ${{ inputs.part1_compile_minutes || '240' }}m \
             autoninja -C "out/${PLATFORM}_${CONFIG}" "${BUILD_TARGET}" || true
+          kill ${HEARTBEAT_PID} 2>/dev/null || true
           ls -d "out/${PLATFORM}_${CONFIG}" \
             && ninja -C "out/${PLATFORM}_${CONFIG}" -t restat 2>/dev/null | tail -1 || true
+
+      - name: Stop surviving build processes before packing
+        if: always()
+        shell: bash
+        working-directory: cobalt/src
+        run: |
+          set -x
+          pkill -KILL -f 'autoninja|siso|clang' 2>/dev/null || true
+          sleep 2
+          rm -f "out/${PLATFORM}_${CONFIG}/.ninja_lock" \
+                "out/${PLATFORM}_${CONFIG}/.siso_lock" || true
 
       - name: Pack out/ for handoff
         if: always()
@@ -340,8 +354,16 @@ jobs:
         run: |
           set -x
           tar --zstd -xf "${GITHUB_WORKSPACE}/out-part.tar.zst"
+          rm -f "${GITHUB_WORKSPACE}/out-part.tar.zst"
           ls -d "out/${PLATFORM}_${CONFIG}"
           df -h .
+
+      - name: GN gen (refresh restored out/)
+        shell: bash
+        working-directory: cobalt/src
+        run: |
+          set -x
+          cobalt/build/gn.py -p "${PLATFORM}" -C "${CONFIG}" --no-rbe
 
       - name: Compile (part 2, resume to completion) and package APK
         shell: bash
@@ -350,7 +372,10 @@ jobs:
           set -x
           free -h || true
           df -h . || true
+          ( while sleep 60; do echo "heartbeat $(date -u +%H:%M:%SZ)"; done ) &
+          HEARTBEAT_PID=$!
           time autoninja -C "out/${PLATFORM}_${CONFIG}" "${BUILD_TARGET}"
+          kill ${HEARTBEAT_PID} 2>/dev/null || true
           find "out/${PLATFORM}_${CONFIG}" -maxdepth 3 -name "*.apk" -print
 
       - name: Upload APK artifact
