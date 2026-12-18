@@ -66,8 +66,6 @@ jobs:
       CONFIG: ${{ inputs.config || 'devel' }}
       BUILD_TARGET: ${{ inputs.target || 'cobalt_apk' }}
       CIPD_CACHE_DIR: ${{ github.workspace }}/.cipd-cache
-      SCCACHE_DIR: ${{ github.workspace }}/.sccache
-      SCCACHE_CACHE_SIZE: "4G"
     steps:
       - name: Free disk space
         shell: bash
@@ -96,18 +94,6 @@ jobs:
           restore-keys: |
             cipd-${{ hashFiles('cobalt/src/DEPS') }}-
             cipd-
-
-      # sccache local disk cache: content-addressed compile cache.
-      # Survives failed builds (post-job save), so reruns only
-      # recompile what changed. Bounded by SCCACHE_CACHE_SIZE.
-      - name: Restore sccache cache
-        uses: actions/cache@v4
-        with:
-          path: .sccache
-          key: sccache-${{ hashFiles('cobalt/src/DEPS', 'cobalt/src/cobalt/build/gn.py') }}-${{ github.run_id }}
-          restore-keys: |
-            sccache-${{ hashFiles('cobalt/src/DEPS', 'cobalt/src/cobalt/build/gn.py') }}-
-            sccache-
 
       - name: Clone depot_tools
         shell: bash
@@ -183,14 +169,14 @@ jobs:
         run: |
           set -x
           sudo apt-get update
-          sudo apt-get install -y gperf bison flex sccache
+          sudo apt-get install -y gperf bison flex
 
       - name: GN gen
         shell: bash
         working-directory: cobalt/src
         run: |
           set -x
-          cobalt/build/gn.py -p "${PLATFORM}" -C "${CONFIG}" --no-rbe --use-sccache
+          cobalt/build/gn.py -p "${PLATFORM}" -C "${CONFIG}" --no-rbe
 
       - name: List APK ninja targets (diagnostics)
         shell: bash
@@ -207,10 +193,7 @@ jobs:
           set -x
           free -h || true
           df -h . || true
-          # -j2: standard 4-core/16GB runners OOM/thrash with full
-          # parallelism on large Chromium TUs (observed stall after
-          # ~1.5h of compilation). Slower but bounded memory.
-          time autoninja -j 2 -C "out/${PLATFORM}_${CONFIG}" "${BUILD_TARGET}"
+          time autoninja -C "out/${PLATFORM}_${CONFIG}" "${BUILD_TARGET}"
           find "out/${PLATFORM}_${CONFIG}" -maxdepth 3 -name "*.apk" -print
 
       - name: Upload APK artifact
