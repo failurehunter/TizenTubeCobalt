@@ -49,6 +49,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
@@ -63,7 +67,7 @@ jobs:
       BUILD_TARGET: ${{ inputs.target || 'cobalt_apk' }}
       CIPD_CACHE_DIR: ${{ github.workspace }}/.cipd-cache
       SCCACHE_DIR: ${{ github.workspace }}/.sccache
-      SCCACHE_CACHE_SIZE: "8G"
+      SCCACHE_CACHE_SIZE: "4G"
     steps:
       - name: Free disk space
         shell: bash
@@ -201,7 +205,12 @@ jobs:
         working-directory: cobalt/src
         run: |
           set -x
-          time autoninja -C "out/${PLATFORM}_${CONFIG}" "${BUILD_TARGET}"
+          free -h || true
+          df -h . || true
+          # -j2: standard 4-core/16GB runners OOM/thrash with full
+          # parallelism on large Chromium TUs (observed stall after
+          # ~1.5h of compilation). Slower but bounded memory.
+          time autoninja -j 2 -C "out/${PLATFORM}_${CONFIG}" "${BUILD_TARGET}"
           find "out/${PLATFORM}_${CONFIG}" -maxdepth 3 -name "*.apk" -print
 
       - name: Upload APK artifact
