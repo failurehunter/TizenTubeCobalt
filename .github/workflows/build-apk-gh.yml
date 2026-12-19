@@ -365,6 +365,19 @@ jobs:
           set -x
           cobalt/build/gn.py -p "${PLATFORM}" -C "${CONFIG}" --no-rbe
 
+      - name: Touch restored outputs (avoid mtime-skew rebuild)
+        shell: bash
+        working-directory: cobalt/src
+        run: |
+          set -x
+          # Fresh gclient sync in this job gives every source file a
+          # current mtime, newer than the part1-built objects restored
+          # from the artifact, so ninja would rebuild everything.
+          # Touching restored outputs makes them newest again; ninja
+          # then only rebuilds edges whose command hash or deps
+          # actually changed.
+          find "out/${PLATFORM}_${CONFIG}" -type f -exec touch {} +
+
       - name: Compile (part 2, resume to completion) and package APK
         shell: bash
         working-directory: cobalt/src
